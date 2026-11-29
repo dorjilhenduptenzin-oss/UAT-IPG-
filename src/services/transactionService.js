@@ -1049,6 +1049,7 @@ function processCallback(formData, metadata = {}) {
   const verified = verifyCallbackMac(cardzonePub, callbackFields, callbackFields.MPI_MAC);
   txn.callback.macVerified = verified.ok;
   txn.callbackMacVerified = verified.ok;
+  txn.callback.macKeyAvailable = Boolean(cardzonePub);
   txn.callback.macInputHash = verified.inputHash;
   txn.callback.macInputLength = verified.input.length;
   txn.timestamps.callbackMacVerifiedAt = new Date().toISOString();

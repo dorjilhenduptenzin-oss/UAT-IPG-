@@ -205,6 +205,20 @@ function statusReason(txn) {
     return `Declined/Error via trusted server callback: ${code} - ${desc || "No description"}`;
   }
 
+  if (txn.callback?.receivedAt) {
+    const code = txn.callback?.responseCode || txn.callback?.fields?.MPI_ERROR_CODE || "";
+    const desc = txn.callback?.responseDescription || txn.callback?.fields?.MPI_ERROR_DESC || "";
+    const keyAvailable = txn.callback?.macKeyAvailable;
+    const macNote =
+      keyAvailable === false
+        ? "MAC not verified: no Cardzone public key was available for this transaction (mkReq record lost and CARDZONE_PUBLIC_KEY not set)"
+        : "MAC not verified: signature did not match the expected Cardzone key";
+    if (code) {
+      return `Untrusted callback received (${macNote}). Reported code: ${code} - ${desc || "No description"}. Awaiting verified inquiry confirmation.`;
+    }
+    return `Callback received but could not be trusted (${macNote}). Awaiting verified inquiry confirmation.`;
+  }
+
   if (hasTrustedInquiry) {
     const code = txn.inquiry?.result?.code || "";
     const desc = txn.inquiry?.result?.description || "";

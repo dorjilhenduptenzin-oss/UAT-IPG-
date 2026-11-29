@@ -60,6 +60,13 @@ async function durableGet(key) {
   }
   try {
     const payload = await runCommand(["GET", key]);
+    if (payload && payload.error) {
+      // Upstash returns HTTP 200 with a body-level error (bad token, wrong DB,
+      // rate limit, etc). Treating that as "key not found" hides a real outage
+      // behind what looks like a lost record, so log it loudly instead.
+      console.warn(`[WARN] durableGet(${key}) command error: ${payload.error}`);
+      return null;
+    }
     if (!payload || payload.result === null || payload.result === undefined) {
       return null;
     }
@@ -79,7 +86,11 @@ async function durableSet(key, value, ttlSeconds = DEFAULT_TTL_SECONDS) {
     const command = ttlSeconds
       ? ["SET", key, serialized, "EX", String(ttlSeconds)]
       : ["SET", key, serialized];
-    await runCommand(command);
+    const payload = await runCommand(command);
+    if (payload && payload.error) {
+      console.warn(`[WARN] durableSet(${key}) command error: ${payload.error}`);
+      return false;
+    }
     return true;
   } catch (error) {
     console.warn(`[WARN] durableSet(${key}) failed: ${error.message}`);
