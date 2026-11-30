@@ -23,6 +23,7 @@ const { logInfo } = require("../utils/logger");
 const { config } = require("../config/env");
 const { UAT_3DSS_CONFIG } = require("../config/uat3dss");
 const { getDataRootDir } = require("../storage/paths");
+const { renderRedirectPage, formatAmount } = require("../ui/pages");
 const {
   saveTransaction,
   loadTransaction,
@@ -885,26 +886,19 @@ function generateHostedFormHtml(txnId) {
     browserReturnUrl: txn.browserReturnUrl || `${String(config.RETURN_BASE_URL).replace(/\/+$/, "")}/api/return?txnId=${txn.txnId}`
   });
 
-    // The Cardzone spec (rev 2.3) asks for an iframe, but the UAT mercReq
-    // response is served with `X-Frame-Options: DENY`, so the hosted card /
-    // 3DS pages cannot be embedded - they must load as a top-level navigation.
-    // The form auto-submits (see /autopost.js) straight to Cardzone; the
-    // browser returns to MPI_RESPONSE_LINK and the server callback is the
-    // authoritative result.
-    return `<!doctype html>
-  <html>
-  <head>
-    <meta charset=\"utf-8\" />
-    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />
-    <title>Cardzone UAT Hosted Payment</title>
-  </head>
-  <body>
-    <p>Redirecting to the Cardzone secure payment page. Do not refresh or close this window.</p>
-    <form id=\"mercReqForm\" method=\"POST\" action=\"${escapeHtml(config.CARDZONE_MERC_REQ_URL)}\">${inputs}</form>
-    <script src=\"/autopost.js\"></script>
-    <noscript><button type=\"submit\" form=\"mercReqForm\">Continue to Cardzone</button></noscript>
-  </body>
-  </html>`;
+  // The Cardzone spec (rev 2.3) asks for an iframe, but the UAT mercReq
+  // response is served with `X-Frame-Options: DENY`, so the hosted card /
+  // 3DS pages cannot be embedded - they must load as a top-level navigation.
+  // The form auto-submits (see /autopost.js) straight to Cardzone; the
+  // browser returns to MPI_RESPONSE_LINK and the server callback is the
+  // authoritative result.
+  return renderRedirectPage({
+    action: config.CARDZONE_MERC_REQ_URL,
+    inputsHtml: inputs,
+    txnId: txn.txnId,
+    amount: formatAmount(txn.amountMajor, txn.currencyAlpha),
+    merchantId: txn.merchantId
+  });
 }
 
 function escapeHtml(v) {

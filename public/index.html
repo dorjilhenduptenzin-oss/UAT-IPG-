@@ -3,92 +3,219 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cardzone 3DS UAT Test Tool</title>
+    <title>Cardzone 3DS UAT Test Console</title>
     <meta name="description" content="Bank of Bhutan Cardzone 3DS and IPG UAT test and transaction simulation tool" />
-    <meta property="og:title" content="Cardzone 3DS UAT Test Tool" />
+    <meta property="og:title" content="Cardzone 3DS UAT Test Console" />
     <meta property="og:description" content="Bank of Bhutan Cardzone 3DS and IPG UAT test and transaction simulation tool" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <header class="top">
-      <div>
-        <h1>CARDZONE 3DS / IPG</h1>
-        <h2>BANK OF BHUTAN — UAT TEST TOOL</h2>
-      </div>
-      <div class="pill-group">
-        <span id="envPill" class="pill danger">Environment: UAT</span>
-        <span id="merchantPill" class="pill">Merchant ID: -</span>
-        <span id="statusPill" class="pill">Status: Minimal Mode Ready</span>
-        <span id="modePill" class="pill">Mode: -</span>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/">
+          <span class="brand-mark">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 9.5C8 19.3 5 15.5 5 11V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-title">CARDZONE 3DS / IPG</span>
+            <span class="brand-sub">Bank of Bhutan · UAT test console</span>
+          </span>
+        </a>
+        <div class="badges">
+          <span id="envPill" class="badge badge-warning"><span class="dot"></span>UAT</span>
+          <span id="modePill" class="badge">Mode: –</span>
+          <span id="statusPill" class="badge badge-info"><span class="dot"></span><span id="statusText">Loading</span></span>
+        </div>
       </div>
     </header>
 
-    <main>
-      <form method="POST" action="/api/initiate" id="checkoutForm">
-      <section class="card">
-        <h3>Minimal Required Fields</h3>
-        <p class="note">
-          Enter only required fields, then click <strong>Redirect to 3DS (UAT)</strong>. The tool will
-          generate transaction and order ID, run mkReq, build MPIReq/MPI_MAC, and redirect directly.
-          Card details are entered on Cardzone hosted page.
+    <main class="container">
+      <div class="page-head">
+        <h1>New test payment</h1>
+        <p>
+          Run a 3-D Secure payment against the Cardzone UAT environment. The console creates the
+          transaction, runs mkReq, signs the MPI request and hands you over to Cardzone's hosted page,
+          where the card details are entered.
         </p>
-        <div class="row-3">
-          <label>Merchant ID
-            <select id="merchantId" name="merchantId">
-              <option value="863990035600270">863990035600270 (USD 840 / Default)</option>
-              <option value="863990026500270">863990026500270 (INR 356)</option>
-              <option value="863990031500270">863990031500270 (INR 356)</option>
-            </select>
-          </label>
-          <label>Amount (major)<input id="amountMajor" name="amountMajor" type="number" step="0.01" value="1.00" /></label>
-          <label>Currency
-            <select id="currency" name="currency">
-              <option value="840">USD 840</option>
-              <option value="356">INR 356</option>
-              <option value="064">BTN 064</option>
-            </select>
-          </label>
+      </div>
+
+      <form method="POST" action="/api/initiate" id="checkoutForm" class="layout">
+        <div class="stack">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>Payment details</h2>
+                <p>Pick a test profile or set the merchant and amount yourself.</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="field">
+                <span class="field-label">Quick fill</span>
+                <div class="presets" role="group" aria-label="Test data presets">
+                  <button id="loadUsd" type="button" class="preset" aria-pressed="false">US Dollar <span class="preset-code">USD</span></button>
+                  <button id="loadInr" type="button" class="preset" aria-pressed="false">Indian Rupee <span class="preset-code">INR</span></button>
+                  <button id="loadBtn" type="button" class="preset" aria-pressed="false">Bhutanese Ngultrum <span class="preset-code">BTN</span></button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="merchantId">Merchant</label>
+                <select id="merchantId" name="merchantId">
+                  <option value="863990035600270">863990035600270 · USD (default)</option>
+                  <option value="863990026500270">863990026500270 · INR</option>
+                  <option value="863990031500270">863990031500270 · INR</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="amountMajor">Amount</label>
+                <div class="input-group">
+                  <select id="currency" name="currency" aria-label="Currency">
+                    <option value="840">USD · 840</option>
+                    <option value="356">INR · 356</option>
+                    <option value="064">BTN · 064</option>
+                  </select>
+                  <input id="amountMajor" name="amountMajor" type="number" inputmode="decimal" step="0.01" min="0.01" value="1.00" required />
+                </div>
+                <span class="field-hint">Enter the amount in major units, for example 10.50.</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>Customer details <span class="optional">· optional</span></h2>
+                <p>Passed to Cardzone with the request. Leave blank if not needed.</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="customerName">Customer name</label>
+                  <input id="customerName" name="customerName" type="text" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="cardHolderName">Cardholder name</label>
+                  <input id="cardHolderName" name="cardHolderName" type="text" autocomplete="off" />
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="customerEmail">Email</label>
+                  <input id="customerEmail" name="customerEmail" type="email" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="mobilePhone">Mobile phone</label>
+                  <input id="mobilePhone" name="mobilePhone" type="tel" autocomplete="off" />
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <details class="disclosure">
+            <summary>Advanced options</summary>
+            <div class="disclosure-body">
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label" for="responseType">MPI response type</label>
+                  <select id="responseType" name="responseType">
+                    <option value="STRING">STRING</option>
+                    <option value="JSON">JSON</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="returnUrl">Return URL override</label>
+                  <input id="returnUrl" name="responseUrl" type="text" placeholder="Default: server callback URL" />
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
-        <div class="actions">
-          <button id="loadUsd" type="button">Load USD Test Data</button>
-          <button id="loadInr" type="button">Load INR Test Data</button>
-          <button id="loadBtn" type="button">Load Bhutan Test Data</button>
-          <button id="redirect3ds" type="submit" class="primary">Redirect to 3DS (UAT)</button>
-        </div>
-      </section>
+        <aside class="aside stack">
+          <section class="card">
+            <div class="card-body">
+              <div class="summary-label">Order total</div>
+              <div class="summary-amount" id="summaryAmount">USD 1.00</div>
+              <dl class="kv">
+                <dt>Merchant</dt>
+                <dd class="mono" id="merchantPill">863990035600270</dd>
+                <dt>Currency</dt>
+                <dd id="summaryCurrency">USD (840)</dd>
+                <dt>Authentication</dt>
+                <dd>EMV 3-D Secure</dd>
+              </dl>
+              <div id="formError" class="form-error" role="alert" hidden></div>
+              <hr class="divider" />
+              <button id="redirect3ds" type="submit" class="btn btn-primary btn-block btn-lg">
+                <span class="spinner" aria-hidden="true"></span>
+                <svg class="icon btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+                <span class="btn-label">Pay with 3-D Secure</span>
+              </button>
+              <p class="secure-note">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 9.5C8 19.3 5 15.5 5 11V6l7-3z"/></svg>
+                <span>You'll be redirected to Cardzone's hosted page to enter card details and complete the 3-D Secure challenge.</span>
+              </p>
+            </div>
+          </section>
 
-      <section class="card">
-        <h3>Optional Fields</h3>
-        <div class="row-3">
-          <label>Card Holder Name<input id="cardHolderName" name="cardHolderName" type="text" /></label>
-          <label>Customer Name<input id="customerName" name="customerName" type="text" /></label>
-          <label>Email<input id="customerEmail" name="customerEmail" type="email" /></label>
-        </div>
-        <div class="row-3">
-          <label>Mobile Phone<input id="mobilePhone" name="mobilePhone" type="text" /></label>
-          <label>MPI Response Type
-            <select id="responseType" name="responseType">
-              <option value="STRING">STRING</option>
-              <option value="JSON">JSON</option>
-            </select>
-          </label>
-          <label>Return URL<input id="returnUrl" name="responseUrl" type="text" placeholder="http://localhost:4001/api/return" /></label>
-        </div>
-      </section>
+          <section class="card">
+            <div class="card-header"><h2>Environment</h2></div>
+            <div class="card-body">
+              <dl class="kv kv-stacked" id="envList">
+                <dt>Status</dt>
+                <dd>Loading configuration…</dd>
+              </dl>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header"><h2>Activity</h2></div>
+            <div class="card-body">
+              <ol class="log" id="flow"></ol>
+            </div>
+          </section>
+        </aside>
       </form>
 
       <section class="card">
-        <h3>Flow Status</h3>
-        <pre id="flow"></pre>
+        <div class="card-header">
+          <div>
+            <h2>Recent transactions</h2>
+            <p>Test payments held by this server instance.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="refreshRecent">Refresh</button>
+        </div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>Transaction</th>
+                  <th>Created</th>
+                  <th class="num">Amount</th>
+                  <th>Status</th>
+                  <th>Callback</th>
+                </tr>
+              </thead>
+              <tbody id="recentBody"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="recentEmpty" hidden>No transactions yet. Run a test payment to see it here.</div>
+        </div>
       </section>
 
-      <section class="card">
-        <h3>Raw API Output</h3>
-        <pre id="raw"></pre>
-      </section>
+      <details class="disclosure">
+        <summary>Developer output</summary>
+        <div class="disclosure-body">
+          <pre class="code" id="raw">Waiting for configuration…</pre>
+        </div>
+      </details>
     </main>
+
+    <footer class="footer">UAT environment · for testing only</footer>
 
     <script src="/app.js"></script>
   </body>

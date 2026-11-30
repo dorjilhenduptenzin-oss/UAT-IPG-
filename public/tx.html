@@ -3,24 +3,70 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>UAT Transaction Detail</title>
+    <title>Transaction Record · Cardzone 3DS UAT</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/">
+          <span class="brand-mark">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 9.5C8 19.3 5 15.5 5 11V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-title">CARDZONE 3DS / IPG</span>
+            <span class="brand-sub">Bank of Bhutan · UAT test console</span>
+          </span>
+        </a>
+        <div class="badges"><span class="badge badge-warning"><span class="dot"></span>UAT</span></div>
+      </div>
+    </header>
+
+    <main class="container container-narrow">
+      <div class="page-head">
+        <a class="back-link" href="/">← Back to console</a>
+        <h1>Transaction record</h1>
+        <p id="metaSub">Loading transaction…</p>
+      </div>
+
       <section class="card">
-        <h2>Transaction Detail</h2>
-        <div id="meta"></div>
+        <div class="card-header">
+          <h2>Summary</h2>
+          <span id="statusChip"></span>
+        </div>
+        <div class="card-body">
+          <dl class="kv" id="meta"></dl>
+        </div>
       </section>
+
       <section class="card">
-        <h3>Timeline</h3>
-        <ol id="timeline"></ol>
+        <div class="card-header">
+          <div>
+            <h2>Timeline</h2>
+            <p>Every stage recorded for this transaction.</p>
+          </div>
+        </div>
+        <div class="card-body">
+          <ol class="steps" id="timeline"></ol>
+        </div>
       </section>
-      <section class="card">
-        <h3>Safe Detail JSON</h3>
-        <pre id="raw"></pre>
-      </section>
+
+      <details class="disclosure">
+        <summary>Full record (JSON)</summary>
+        <div class="disclosure-body">
+          <pre class="code" id="raw"></pre>
+        </div>
+      </details>
+
+      <div class="actions">
+        <a class="btn btn-secondary" id="resultLink" href="/">Open result page</a>
+        <a class="btn btn-primary" href="/">New test payment</a>
+      </div>
     </main>
+
+    <footer class="footer">UAT environment · for testing only</footer>
+
     <script src="/tx.js"></script>
   </body>
 </html>

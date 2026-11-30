@@ -19,6 +19,7 @@ const { saveTransaction } = require("../storage/transactions");
 const { createPaymentLink } = require("../storage/paymentLinks");
 const { config } = require("../config/env");
 const { logInfo } = require("../utils/logger");
+const { renderReturnPage, renderErrorPage, renderNotFoundPage } = require("../ui/pages");
 
 const router = express.Router();
 
@@ -151,178 +152,6 @@ router.post("/initiate", async (req, res) => {
     return res.status(400).send(renderErrorPage(caught.message || "Initiation failed"));
   }
 });
-
-function renderErrorPage(message) {
-  const safe = String(message || "Initiation failed")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-  return `<!doctype html>
-<html>
-<head><meta charset="utf-8" /><title>UAT Initiate Error</title></head>
-<body>
-  <h3>Payment initiation failed</h3>
-  <pre>${safe}</pre>
-  <p><a href="/">Back to checkout</a></p>
-</body>
-</html>`;
-}
-
-function flowStages(txn) {
-  return {
-    INITIATED: txn.timeline?.created || "NOT RUN",
-    MKREQ: txn.timeline?.mkreqResponse || "NOT RUN",
-    MPIREQ_CREATED: txn.timeline?.mpireqCreated || txn.timeline?.mpiBuilt || "NOT RUN",
-    HOSTED_FORM_GENERATED: txn.timeline?.hostedFormGenerated || "NOT RUN",
-    HOSTED_FORM_SUBMITTED: txn.timeline?.hostedFormSubmitted || "NOT RUN",
-    CARDZONE_RESPONSE_RECEIVED: txn.timeline?.cardzoneResponseReceived || "NOT RUN",
-    CARDZONE_CARD_FORM_PRESENT: txn.timeline?.cardzoneCardFormPresent || "UNKNOWN",
-    CARDZONE_REDIRECT: txn.timeline?.cardzoneRedirect || "NOT RUN",
-    CALLBACK: txn.timeline?.callbackReceived || "NOT RUN",
-    CALLBACK_MAC: txn.timeline?.callbackMacVerified || "NOT RUN",
-    INQUIRY_REQUEST: txn.timeline?.inquiryRequest || "NOT RUN",
-    INQUIRY_RESULT: txn.timeline?.inquiryResult || "NOT RUN",
-    INQUIRY: txn.timeline?.inquiry || "NOT RUN",
-    RETURN: txn.timeline?.returnViewed || "NOT RUN",
-    FINAL_STATUS: txn.timeline?.final || "PENDING"
-  };
-}
-
-function statusReason(txn) {
-  const hasTrustedCallback = Boolean(txn.callbackMacVerified || txn.callback?.macVerified);
-  const hasTrustedInquiry = Boolean(txn.inquiry?.macVerified || (txn.inquiry?.result?.outcome && txn.inquiry?.result?.outcome !== "PROCESSING"));
-
-  if (hasTrustedCallback) {
-    const code = txn.callback?.responseCode || txn.callback?.fields?.MPI_ERROR_CODE || "";
-    const desc = txn.callback?.responseDescription || txn.callback?.fields?.MPI_ERROR_DESC || "";
-    if (txn.status === "SUCCESS") {
-      return `Approved by issuer via trusted server callback (Code: ${code}, Approval: ${txn.callback?.approvalCode || "YES"}).`;
-    }
-    if (code === "5A0") {
-      return "Cardzone callback returned MPI_ERROR_CODE=5A0 (MAC verification failed at Cardzone).";
-    }
-    return `Declined/Error via trusted server callback: ${code} - ${desc || "No description"}`;
-  }
-
-  if (txn.callback?.receivedAt) {
-    const code = txn.callback?.responseCode || txn.callback?.fields?.MPI_ERROR_CODE || "";
-    const desc = txn.callback?.responseDescription || txn.callback?.fields?.MPI_ERROR_DESC || "";
-    const keyAvailable = txn.callback?.macKeyAvailable;
-    const macNote =
-      keyAvailable === false
-        ? "MAC not verified: no Cardzone public key was available for this transaction (mkReq record lost and CARDZONE_PUBLIC_KEY not set)"
-        : "MAC not verified: signature did not match the expected Cardzone key";
-    if (code) {
-      return `Untrusted callback received (${macNote}). Reported code: ${code} - ${desc || "No description"}. Awaiting verified inquiry confirmation.`;
-    }
-    return `Callback received but could not be trusted (${macNote}). Awaiting verified inquiry confirmation.`;
-  }
-
-  if (hasTrustedInquiry) {
-    const code = txn.inquiry?.result?.code || "";
-    const desc = txn.inquiry?.result?.description || "";
-    if (txn.status === "SUCCESS") {
-      return `Approved via verified inquiry fallback (Code: ${code}).`;
-    }
-    return `Inquiry returned outcome ${txn.inquiry?.result?.outcome || "FAILED"}: ${code} - ${desc || "No description"}`;
-  }
-
-  if (txn.cardzoneReturn?.fields?.MPI_ERROR_CODE) {
-    const code = txn.cardzoneReturn.fields.MPI_ERROR_CODE;
-    const desc = txn.cardzoneReturn.fields.MPI_ERROR_DESC || "";
-    return `Cardzone browser return: ${code} - ${desc} (Untrusted diagnostic only, awaiting trusted server callback).`;
-  }
-
-  return "Transaction is pending trusted callback confirmation from Cardzone.";
-}
-
-function renderReturnPage(txn, detail) {
-  const esc = (v) =>
-    String(v ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\"/g, "&quot;");
-
-  const trustedSource = (txn.callbackMacVerified || txn.callback?.macVerified)
-    ? "Trusted Server Callback"
-    : (txn.inquiry?.macVerified || (txn.inquiry?.result?.outcome && txn.inquiry?.result?.outcome !== "PROCESSING"))
-    ? "Verified Cardzone Inquiry"
-    : "None (Pending / Untrusted)";
-
-  return `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Payment Result ${esc(txn.txnId)}</title>
-  <style>
-    body { font-family: Segoe UI, Arial, sans-serif; margin: 24px; background: #f6f8fb; color: #0f172a; }
-    .card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 4px 18px rgba(15,23,42,.08); max-width: 920px; }
-    .ok { color: #166534; font-weight: bold; }
-    .bad { color: #991b1b; font-weight: bold; }
-    .pend { color: #1d4ed8; font-weight: bold; }
-    pre { white-space: pre-wrap; background: #f1f5f9; border-radius: 8px; padding: 12px; overflow: auto; }
-    table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
-    td { border-bottom: 1px solid #e2e8f0; padding: 6px 4px; vertical-align: top; }
-    td:first-child { width: 220px; color: #334155; font-weight: 500; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h2>Cardzone UAT Payment Result</h2>
-    <p><strong>Transaction ID:</strong> ${esc(txn.txnId)}</p>
-    <p><strong>Status:</strong> <span class="${txn.status === "SUCCESS" ? "ok" : txn.status === "FAILED" ? "bad" : "pend"}">${esc(txn.status)}</span></p>
-    <p><strong>Trusted Result Source:</strong> <span>${esc(trustedSource)}</span></p>
-    <p><strong>Reason:</strong> ${esc(detail.reason)}</p>
-
-    <h3>1. Trusted Server Callback Details</h3>
-    <table>
-      <tr><td>Expected Callback URL</td><td>${esc(config.CALLBACK_BASE_URL)}/api/callback</td></tr>
-      <tr><td>Callback Reachability</td><td>${esc(detail.callbackReachability)}</td></tr>
-      <tr><td>Callback Received</td><td>${esc(txn.callbackReceived ? "YES" : (txn.callbackStatus || "WAITING"))}</td></tr>
-      <tr><td>Callback MAC Verified</td><td>${esc(String(txn.callbackMacVerified ?? txn.callback?.macVerified ?? "NOT RUN"))}</td></tr>
-      <tr><td>Callback Transaction ID</td><td>${esc(txn.callback?.fields?.MPI_TRXN_ID || "")}</td></tr>
-      <tr><td>MPI_ERROR_CODE</td><td>${esc(txn.callback?.responseCode || txn.callback?.fields?.MPI_ERROR_CODE || "")}</td></tr>
-      <tr><td>MPI_ERROR_DESC</td><td>${esc(txn.callback?.responseDescription || txn.callback?.fields?.MPI_ERROR_DESC || "")}</td></tr>
-      <tr><td>MPI_APPR_CODE</td><td>${esc(txn.callback?.approvalCode || txn.callback?.fields?.MPI_APPR_CODE || "")}</td></tr>
-      <tr><td>MPI_RRN</td><td>${esc(txn.callback?.RRN || txn.callback?.fields?.MPI_RRN || "")}</td></tr>
-      <tr><td>MPI_BIN</td><td>${esc(txn.callback?.BIN || txn.callback?.fields?.MPI_BIN || "")}</td></tr>
-      <tr><td>MPI_REFERRAL_CODE</td><td>${esc(txn.callback?.referralCode || txn.callback?.fields?.MPI_REFERRAL_CODE || "")}</td></tr>
-      <tr><td>MPI_CARDHOLDER_INFO</td><td>${esc(txn.callback?.cardholderInfo || txn.callback?.fields?.MPI_CARDHOLDER_INFO || "")}</td></tr>
-    </table>
-
-    <h3>2. Cardzone Inquiry Fallback Details</h3>
-    <table>
-      <tr><td>Inquiry HTTP Status</td><td>${esc(txn.inquiry?.response?.status ?? "NOT RUN")}</td></tr>
-      <tr><td>Inquiry Result</td><td>${esc(txn.inquiry?.result?.outcome || "NOT RUN")}</td></tr>
-      <tr><td>Inquiry Code</td><td>${esc(txn.inquiry?.result?.code || "")}</td></tr>
-      <tr><td>Inquiry Description</td><td>${esc(txn.inquiry?.result?.description || "")}</td></tr>
-      <tr><td>Inquiry MAC Verification</td><td>${esc(String(txn.inquiry?.macVerified ?? "NOT RUN"))}</td></tr>
-    </table>
-
-    <h3>3. Cardzone Browser Return (Untrusted Diagnostic Only)</h3>
-    <table>
-      <tr><td>Return POST Received</td><td>${esc(String(Boolean(txn.cardzoneReturn?.receivedAt)))}</td></tr>
-      <tr><td>Received At</td><td>${esc(txn.cardzoneReturn?.receivedAt || "")}</td></tr>
-      <tr><td>Content-Type</td><td>${esc(txn.cardzoneReturn?.contentType || "")}</td></tr>
-      <tr><td>MPI_TRXN_ID</td><td>${esc(txn.cardzoneReturn?.fields?.MPI_TRXN_ID || "")}</td></tr>
-      <tr><td>MPI_ERROR_CODE</td><td>${esc(txn.cardzoneReturn?.fields?.MPI_ERROR_CODE || "")}</td></tr>
-      <tr><td>MPI_ERROR_DESC</td><td>${esc(txn.cardzoneReturn?.fields?.MPI_ERROR_DESC || "")}</td></tr>
-      <tr><td>MPI_APPR_CODE</td><td>${esc(txn.cardzoneReturn?.fields?.MPI_APPR_CODE || "")}</td></tr>
-      <tr><td>MPI_RRN</td><td>${esc(txn.cardzoneReturn?.fields?.MPI_RRN || "")}</td></tr>
-      <tr><td>MPI_MAC Present</td><td>${esc(txn.cardzoneReturn?.fields?.MPI_MAC ? "YES" : "NO")}</td></tr>
-    </table>
-
-    <h3>Flow Timeline</h3>
-    <pre>${esc(JSON.stringify(detail.stages, null, 2))}</pre>
-
-    <p><a href="/">Back to checkout</a></p>
-  </div>
-</body>
-</html>`;
-}
 
 router.get("/config", (req, res) => {
   res.json(getConfigView());
@@ -501,7 +330,7 @@ router.get("/return", async (req, res) => {
   });
 
   if (!txnId) {
-    return res.status(400).send("Missing txnId");
+    return res.status(400).send(renderNotFoundPage(""));
   }
 
   logInfo("RETURN_TXN_ID", {
@@ -511,7 +340,7 @@ router.get("/return", async (req, res) => {
   await hydrateDurableState(txnId);
   let txn = getTxDetail(txnId);
   if (!txn) {
-    return res.status(404).send("Transaction not found");
+    return res.status(404).send(renderNotFoundPage(String(txnId)));
   }
 
   // Track browser return stage for audit timeline.
@@ -554,17 +383,8 @@ router.get("/return", async (req, res) => {
     status: txn.status
   });
 
-  const detail = {
-    stages: flowStages(txn),
-    reason: statusReason(txn),
-    callbackReachability:
-      /localhost|127\.0\.0\.1/i.test(config.CALLBACK_BASE_URL)
-        ? "NO (localhost cannot be called by remote Cardzone servers)"
-        : "UNKNOWN (depends on network routing/firewall/reverse proxy)"
-  };
-
   await persistDurableState(txnId);
-  return res.type("html").send(renderReturnPage(txn, detail));
+  return res.type("html").send(renderReturnPage(txn));
 });
 
 router.post("/return", async (req, res) => {
